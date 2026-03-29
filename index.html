@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Universal Medical Billing</title>
+
+<!-- Flutterwave Checkout -->
+<script src="https://checkout.flutterwave.com/v3.js"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+<style>
+:root { --brand: #0284c7; --dark: #0f172a; --gray: #64748b; }
+* { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+body {
+    background: linear-gradient(135deg,#e0f2fe,#f8fafc);
+    display:flex; justify-content:center; align-items:center;
+    min-height:100vh; margin:0; padding:20px;
+}
+
+.card {
+    background: lightblue;
+    width:100%; max-width:460px;
+    padding:35px;
+    border-radius:28px;
+    box-shadow:0 25px 50px rgba(0,0,0,0.08);
+    text-align:center;
+    border:1px solid #e2e8f0;
+    transition:0.3s;
+}
+.card:hover { transform:translateY(-3px); }
+
+h2 { margin:0; font-size:24px; color:var(--dark); }
+.sub-text { font-size:14px; color:var(--gray); margin-bottom:25px; }
+
+.input-group { text-align:left; margin-bottom:20px; position:relative; }
+label {
+    display:block; font-size:11px; font-weight:700;
+    color:#475569; margin-bottom:6px;
+    text-transform:uppercase; letter-spacing:0.8px;
+}
+
+input {
+    width:100%; padding:14px;
+    border:2px solid #f1f5f9;
+    border-radius:14px;
+    font-size:16px; outline:none;
+    transition:0.3s;
+}
+input:focus { border-color:var(--brand); }
+
+.search-container { position:relative; }
+.dropdown-list {
+    position:absolute; top:100%; left:0; right:0;
+    background:white; border:1px solid #e2e8f0;
+    border-radius:14px; max-height:250px;
+    overflow-y:auto; display:none; z-index:1000;
+    margin-top:8px;
+}
+.dropdown-item {
+    padding:12px 16px;
+    cursor:pointer;
+    display:flex; justify-content:space-between;
+}
+.dropdown-item:hover { background:#f0f9ff; }
+
+.btn {
+    width:100%; padding:18px;
+    border-radius:14px;
+    border:none;
+    font-size:16px; font-weight:700;
+    cursor:pointer;
+    transition:0.3s;
+    background:var(--brand);
+    color:white;
+}
+.btn:hover { opacity:0.9; }
+
+#success-view { display:none; }
+
+.receipt-box {
+    text-align:left;
+    background:#f8fafc;
+    padding:20px;
+    border-radius:18px;
+    border:1px solid #e2e8f0;
+    margin:20px 0;
+}
+.row {
+    display:flex;
+    justify-content:space-between;
+    margin-bottom:10px;
+    font-size:14px;
+}
+</style>
+</head>
+<body>
+
+<div class="card" id="main-card">
+
+<div id="payment-view">
+<div style="font-size:45px;margin-bottom:10px;">🏥</div>
+<h2>MEDICAL BILLING</h2>
+<p class="sub-text">Secure Global Payment Gateway</p>
+
+<div class="input-group">
+<label>Patient ID</label>
+<input id="patient-id" type="text" placeholder="HOSP-7720">
+</div>
+
+<div class="input-group">
+<label>Payer Email</label>
+<input id="email" type="email" placeholder="email@hospital.com">
+</div>
+
+<div class="input-group">
+<label>Search Country or Currency</label>
+<div class="search-container">
+<input type="text" id="country-search" placeholder="France, USD, Euro...">
+<div id="dropdown-list" class="dropdown-list"></div>
+</div>
+</div>
+
+<div class="input-group">
+<label id="amount-label">Amount Due</label>
+<input id="amount" type="number" placeholder="0.00" step="0.01">
+</div>
+
+<button class="btn" onclick="pay()">Proceed to Secure Pay</button>
+</div>
+
+<div id="success-view">
+<div style="color:#10b981;font-size:60px;">✓</div>
+<h3>Payment Confirmed</h3>
+<div class="receipt-box">
+<div class="row"><span>Patient ID</span><strong id="rec-pid"></strong></div>
+<div class="row"><span>Date</span><strong id="rec-date"></strong></div>
+<div class="row" style="font-size:18px;">
+<span>Total Paid</span><strong id="rec-amt"></strong>
+</div>
+</div>
+<button class="btn" style="background:#0f172a;" onclick="downloadPDF()">Save PDF Receipt</button>
+</div>
+
+</div>
+
+<script>
+let currencyCode="USD";
+let currencySymbol="$";
+
+const worldData=[
+{n:"United States",c:"USD",s:"$"},
+{n:"Nigeria",c:"NGN",s:"₦"},
+{n:"United Kingdom",c:"GBP",s:"£"},
+{n:"Canada",c:"CAD",s:"$"},
+{n:"Germany",c:"EUR",s:"€"},
+{n:"France",c:"EUR",s:"€"},
+{n:"India",c:"INR",s:"₹"},
+{n:"Ghana",c:"GHS",s:"₵"},
+{n:"Kenya",c:"KES",s:"KSh"},
+{n:"South Africa",c:"ZAR",s:"R"}
+];
+
+const search=document.getElementById("country-search");
+const dropdown=document.getElementById("dropdown-list");
+
+search.addEventListener("input",function(){
+let val=this.value.toLowerCase();
+dropdown.innerHTML="";
+if(!val){dropdown.style.display="none";return;}
+
+worldData.filter(i=>i.n.toLowerCase().includes(val)||i.c.toLowerCase().includes(val))
+.forEach(item=>{
+let div=document.createElement("div");
+div.className="dropdown-item";
+div.innerHTML=`${item.n} <strong>${item.c}</strong>`;
+div.onclick=()=>selectItem(item);
+dropdown.appendChild(div);
+});
+dropdown.style.display="block";
+});
+
+function selectItem(item){
+currencyCode=item.c;
+currencySymbol=item.s;
+search.value=`${item.n} (${item.c})`;
+dropdown.style.display="none";
+document.getElementById("amount-label").innerText=`Amount in ${item.c} (${item.s})`;
+}
+
+function pay(){
+let amt=document.getElementById("amount").value;
+let email=document.getElementById("email").value;
+let pid=document.getElementById("patient-id").value;
+
+if(!amt||!email||!pid) return alert("Fill all fields");
+
+FlutterwaveCheckout({
+public_key:"FLWPUBK-b9c6a569af837f1bf82728b00e8d10d1-X",
+tx_ref:"MED-"+Date.now(),
+amount:parseFloat(amt),
+currency:currencyCode,
+payment_options:"card,banktransfer,ussd",
+customer:{ email:email, name:pid },
+customizations:{
+title:"Universal Medical Billing",
+description:"Hospital Service Payment",
+logo:""
+},
+callback:function(response){
+if(response.status==="successful"){
+document.getElementById("payment-view").style.display="none";
+document.getElementById("success-view").style.display="block";
+document.getElementById("rec-pid").innerText=pid;
+document.getElementById("rec-date").innerText=new Date().toLocaleDateString();
+document.getElementById("rec-amt").innerText=`${currencySymbol}${parseFloat(amt).toLocaleString()} ${currencyCode}`;
+}
+},
+onclose:function(){}
+});
+}
+
+function downloadPDF(){
+html2pdf().from(document.getElementById("main-card")).save("Receipt.pdf");
+}
+</script>
+
+</body>
+</html>
